@@ -1,0 +1,294 @@
+// Turnia: modelo de datos
+// SQLite para desarrollo. Para producción cambia provider a "postgresql" y DATABASE_URL.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           Int       @id @default(autoincrement())
+  email        String    @unique
+  name         String
+  passwordHash String
+  role         String    @default("client") // client | business
+  verified     Boolean   @default(false)
+  phone        String?
+  avatarUrl    String?
+  socials      String    @default("{}") // JSON
+  createdAt    DateTime  @default(now())
+  business     Business?
+  clients      Client[]
+}
+
+model OtpCode {
+  id        Int      @id @default(autoincrement())
+  email     String
+  code      String
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
+model Business {
+  id            Int      @id @default(autoincrement())
+  ownerId       Int?     @unique
+  owner         User?    @relation(fields: [ownerId], references: [id])
+  slug          String   @unique
+  name          String
+  tagline       String   @default("")
+  description   String   @default("")
+  tags          String   @default("[]") // JSON: categorías públicas (Cabello, Uñas...)
+  address       String   @default("")
+  city          String   @default("")
+  zone          String   @default("")
+  country       String   @default("España")
+  phone         String   @default("")
+  email         String   @default("")
+  website       String   @default("")
+  mapsUrl       String   @default("")
+  showLocation  Boolean  @default(true)
+  rating        Float    @default(0)
+  reviewCount   Int      @default(0)
+  colorFrom     String   @default("#4233CE")
+  colorTo       String   @default("#1D194C")
+  artKind       Int      @default(0)
+  images        String   @default("{}") // JSON: { p, c, g0..g3 }
+  amenities     String   @default("[]") // JSON
+  socials       String   @default("{}") // JSON
+  isOpen        Boolean  @default(true)
+  showRatings   Boolean  @default(true)
+  showComments  Boolean  @default(true)
+  currency      String   @default("USD")
+  reminderDays  Int      @default(1)
+  emailOn       Boolean  @default(true)
+  smsOn         Boolean  @default(true)
+  waOn          Boolean  @default(true)
+  emailStyle    String   @default("{\"color\":\"\",\"logo\":true}") // JSON
+  integrations  String   @default("{}") // JSON: WhatsApp (QR o API), avisos y horario de envío
+  createdAt     DateTime @default(now())
+
+  categories     Category[]
+  services       Service[]
+  staff          Staff[]
+  addOns         AddOn[]
+  hours          BusinessHour[]
+  clients        Client[]
+  bookings       Booking[]
+  appointments   Appointment[]
+  reviews        Review[]
+  paymentMethods PaymentMethod[]
+  templates      MessageTemplate[]
+  messageLogs    MessageLog[]
+}
+
+model BusinessHour {
+  id         Int      @id @default(autoincrement())
+  businessId Int
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  weekday    Int // 0 = lunes ... 6 = domingo
+  open       Boolean  @default(true)
+  opensAt    String   @default("09:00")
+  closesAt   String   @default("18:00")
+
+  @@unique([businessId, weekday])
+}
+
+model Category {
+  id         Int       @id @default(autoincrement())
+  businessId Int
+  business   Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  services   Service[]
+
+  @@unique([businessId, name])
+}
+
+model Service {
+  id           Int            @id @default(autoincrement())
+  businessId   Int
+  business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  categoryId   Int?
+  category     Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  name         String
+  description  String         @default("")
+  durationMin  Int
+  bufferMin    Int            @default(0)
+  price        Float
+  discountPct  Float? // oferta en %
+  discountAmt  Float? // oferta en monto fijo (USD)
+  discountNote String         @default("")
+  online       Boolean        @default(true)
+  deleted      Boolean        @default(false)
+  staff        ServiceStaff[]
+  appointments Appointment[]
+}
+
+model Staff {
+  id           Int            @id @default(autoincrement())
+  businessId   Int
+  business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name         String
+  role         String         @default("Profesional")
+  email        String?
+  deleted      Boolean        @default(false)
+  deletedReason String    @default("") // motivo al eliminar al profesional
+  deletedAt     DateTime?
+  services     ServiceStaff[]
+  appointments Appointment[]
+  reviews      Review[]
+}
+
+model ServiceStaff {
+  serviceId Int
+  staffId   Int
+  service   Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  staff     Staff   @relation(fields: [staffId], references: [id], onDelete: Cascade)
+
+  @@id([serviceId, staffId])
+}
+
+model AddOn {
+  id         Int      @id @default(autoincrement())
+  businessId Int
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  price      Float
+}
+
+model Client {
+  id           Int           @id @default(autoincrement())
+  businessId   Int
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  userId       Int?
+  user         User?         @relation(fields: [userId], references: [id])
+  name         String
+  docId        String? // cédula
+  email        String?
+  phone        String?
+  photoUrl     String?
+  photoSource  String? // subida | correo
+  deleted      Boolean       @default(false)
+  createdAt    DateTime      @default(now())
+  bookings     Booking[]
+  appointments Appointment[]
+  reviews      Review[]
+
+  @@unique([businessId, docId])
+}
+
+model Booking {
+  id            Int           @id @default(autoincrement())
+  businessId    Int
+  business      Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  clientId      Int
+  client        Client        @relation(fields: [clientId], references: [id])
+  total         Float
+  paymentMethod String
+  addOns        String        @default("[]") // JSON [{id,name,price}]
+  createdAt     DateTime      @default(now())
+  appointments  Appointment[]
+}
+
+model Appointment {
+  id            Int                @id @default(autoincrement())
+  businessId    Int
+  business      Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  bookingId     Int?
+  booking       Booking?           @relation(fields: [bookingId], references: [id], onDelete: SetNull)
+  clientId      Int
+  client        Client             @relation(fields: [clientId], references: [id])
+  staffId       Int
+  staff         Staff              @relation(fields: [staffId], references: [id])
+  serviceId     Int?
+  service       Service?           @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  serviceName   String
+  startAt       DateTime
+  durationMin   Int
+  price         Float
+  status        String             @default("confirmada") // confirmada | proceso | pagada | cancelada | noshow | noasistio
+  state         String? // confirmada | proceso | cancelada (null = se deriva de status)
+  attendance    String? // asistio | noshow | noasistio (null = sin registrar)
+  payState      String? // pagada | nopagada (null = sin registrar)
+  paymentMethod String?
+  reminderDays  Int                @default(1)
+  createdAt     DateTime           @default(now())
+  photos        AppointmentPhoto[]
+  review        Review?
+
+  @@index([businessId, startAt])
+}
+
+model AppointmentPhoto {
+  id            Int         @id @default(autoincrement())
+  appointmentId Int
+  appointment   Appointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  stage         String // Antes | Durante | Después | Seguimiento
+  url           String
+  createdAt     DateTime    @default(now())
+}
+
+model Review {
+  id            Int          @id @default(autoincrement())
+  businessId    Int
+  business      Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointmentId Int?         @unique
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+  clientId      Int
+  client        Client       @relation(fields: [clientId], references: [id])
+  staffId       Int?
+  staff         Staff?       @relation(fields: [staffId], references: [id])
+  serviceName   String
+  stars         Int
+  comment       String       @default("")
+  createdAt     DateTime     @default(now())
+}
+
+model PaymentMethod {
+  id         Int      @id @default(autoincrement())
+  businessId Int
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  name       String
+  enabled    Boolean  @default(true)
+  options    String   @default("[]") // JSON [{n, on}]
+  position   Int      @default(0)
+}
+
+model MessageTemplate {
+  id         Int      @id @default(autoincrement())
+  businessId Int
+  business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  type       String // conf | canc | rec | res | gra
+  channel    String // email | sms | wa
+  subject    String   @default("")
+  body       String
+  design     String   @default("clasico")
+
+  @@unique([businessId, type, channel])
+}
+
+model MessageLog {
+  id            Int       @id @default(autoincrement())
+  businessId    Int
+  business      Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointmentId Int?
+  channel       String
+  to            String
+  type          String
+  subject       String    @default("")
+  body          String
+  design        String    @default("")
+  clientName    String    @default("")
+  invite        Boolean   @default(false)
+  status        String    @default("enviado") // enviado | programado | error | simulado
+  error         String?
+  scheduledFor  DateTime?
+  sentAt        DateTime?
+  createdAt     DateTime  @default(now())
+}
